@@ -180,14 +180,21 @@ def _own_timer_cols(scope: Tag, panel: Tag) -> list[tuple[Tag, datetime]]:
     return cols
 
 
-def _is_finished(body: Tag) -> bool:
-    # A nested "... Champions" result panel marks the event as over. 1v1/2v2
-    # finals can wrap up while the main event is still live, so those don't count.
-    for h in body.select(".panel-box-heading"):
-        text = h.get_text(" ", strip=True)
-        if _CHAMPION_RE.search(text) and not _SIDE_MODE_RE.search(text):
-            return True
-    return False
+def _is_champions_heading(text: str) -> bool:
+    # 1v1/2v2 finals can wrap up while the main event is still live, so those
+    # don't count as the event being over.
+    return bool(_CHAMPION_RE.search(text)) and not _SIDE_MODE_RE.search(text)
+
+
+def _is_finished(heading_text: str, body: Tag | None) -> bool:
+    # A "... Champions" result marks the event as over. Liquipedia shows it
+    # either as a nested panel or by renaming the event's own panel (e.g.
+    # "RLCS 2027: Club Championship - Kick-Off Champions").
+    if _is_champions_heading(heading_text):
+        return True
+    if body is None:
+        return False
+    return any(_is_champions_heading(_clean_text(h)) for h in body.select(".panel-box-heading"))
 
 
 def _headline_event_type(heading_text: str) -> str:
@@ -213,7 +220,7 @@ def _parse_days_away_event(
         # keeps a finished event's panel (with a "Champions" result) until the
         # next season is listed; without this check it would show up in /next
         # as starting today for weeks.
-        if body and _is_finished(body):
+        if _is_finished(heading_text, body):
             return []
         start_date = today
 

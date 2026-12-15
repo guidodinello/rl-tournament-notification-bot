@@ -125,6 +125,20 @@ class TestWorlds2026:
         assert not [t for t in self.result.tournaments if t.mode == "2v2"]
 
 
+class TestKickOffFinished:
+    """Snapshot after the 2027 Kick-Off ended: its panel was renamed to
+    "... Kick-Off Champions" and lists the winning team (Gentle Mates)."""
+
+    result = _parse("rlcs_events_2026-12-15.html", date(2026, 12, 15))
+
+    def test_finished_event_is_not_listed(self):
+        assert self.result.tournaments == []
+
+    def test_nothing_is_left_unread(self):
+        assert self.result.unrecognized == ()
+        assert not self.result.blind
+
+
 class TestFutureLayouts:
     """Panels are read by structure, so renamed events keep working."""
 
@@ -150,6 +164,10 @@ class TestFutureLayouts:
         html = _page(
             _panel("RLCS 2027: Club Championship - Kick-Off", _panel("Kick-Off Champions"))
         )
+        assert parse_tournaments(html, today=TODAY).tournaments == []
+
+    def test_headline_panel_renamed_to_champions_is_dropped(self):
+        html = _page(_panel("RLCS 2027: Club Championship - Kick-Off Champions"))
         assert parse_tournaments(html, today=TODAY).tournaments == []
 
     def test_side_mode_champions_do_not_finish_the_event(self):
