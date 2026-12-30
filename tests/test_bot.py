@@ -75,6 +75,32 @@ def test_alert_is_retried_until_someone_receives_it():
     assert data["parser_health"]["alerted_for"] is None
 
 
+def test_ids_of_already_announced_tournaments_do_not_change():
+    html = (FIXTURES / "rlcs_events_2026-11-15.html").read_text()
+    tournaments = parse_tournaments(html, today=date(2026, 11, 15)).tournaments
+
+    rlcs = "rocketleague-rocket-league-championship-series-club-championship-2027-kick-off"
+    name = "rlcs-2027-club-championship---kick-off"
+    assert {bot._tournament_id(t) for t in tournaments} == {
+        f"{name}-england--{rlcs}",
+        f"{name}-open-north-america-north-america--{rlcs}-north-america",
+        f"{name}-open-europe-europe--{rlcs}-europe",
+        f"{name}-open-south-america-south-america--{rlcs}-south-america",
+    }
+
+
+def test_a_countdown_in_the_title_does_not_change_the_id():
+    html = (FIXTURES / "rlcs_events_2026-12-30.html").read_text()
+    with_countdown = html.replace(
+        "FIFAe 2026 World Cup</div>", "FIFAe 2026 World Cup - 12 Days Away</div>"
+    )
+    assert with_countdown != html
+
+    (plain,) = parse_tournaments(html, today=date(2026, 12, 30)).tournaments
+    (counted,) = parse_tournaments(with_countdown, today=date(2026, 12, 30)).tournaments
+    assert bot._tournament_id(plain) == bot._tournament_id(counted)
+
+
 def test_2027_tournaments_format_and_get_distinct_ids():
     html = (FIXTURES / "rlcs_events_2026-11-15.html").read_text()
     tournaments = parse_tournaments(html, today=date(2026, 11, 15)).tournaments

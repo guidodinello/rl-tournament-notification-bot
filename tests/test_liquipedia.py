@@ -135,6 +135,89 @@ class TestPage2026_12_30:
     def test_the_finished_kick_off_is_not_listed(self):
         assert not [t for t in self.result.tournaments if "Kick-Off" in t.name]
 
+    def test_the_world_cup_is_the_only_tournament(self):
+        (cup,) = self.result.tournaments
+        assert cup.name == "FIFAe 2026 World Cup"
+        assert cup.start_time == datetime(2027, 1, 11, 4, 0, tzinfo=UTC)
+        assert cup.start_date == date(2027, 1, 11)
+        assert cup.liquipedia_url == "/rocketleague/FIFAe_World_Cup/2026"
+        assert cup.event_type == "International Event"
+        assert cup.region == "International"
+        assert cup.mode == "3v3"
+
+    def test_nothing_is_left_unread(self):
+        assert self.result.unrecognized == ()
+        assert not self.result.blind
+
+
+def _phase_col(phase: str, when: datetime | None, extra: str = "") -> str:
+    timer = (
+        f'<span class="timer-object" data-timestamp="{int(when.timestamp())}"></span>'
+        if when
+        else ""
+    )
+    href = f"/rocketleague/Cup/2028#{phase}"
+    return f'<div class="lp-col"><a href="{href}">{phase}</a>{extra}{timer}</div>'
+
+
+class TestPhasedEvents:
+    """A box with one timer per phase of the same event, not per region."""
+
+    LATER = datetime(2026, 11, 27, 18, 0, tzinfo=UTC)
+    PAST = datetime(2026, 11, 10, 18, 0, tzinfo=UTC)
+
+    def _cup(self, title: str, first: datetime | None, second: datetime | None):
+        cols = _phase_col("Playoffs", second) + _phase_col("Group_Stage", first)
+        return parse_tournaments(_page(_panel(title, cols)), today=TODAY)
+
+    def test_one_tournament_at_the_earliest_phase(self):
+        result = self._cup("Cup 2028", SOON, self.LATER)
+        (cup,) = result.tournaments
+        assert cup.start_time == SOON
+        assert cup.liquipedia_url == "/rocketleague/Cup/2028"
+
+    def test_listed_on_its_start_day(self):
+        started = datetime(2026, 11, 15, 1, 0, tzinfo=UTC)
+        (cup,) = self._cup("Cup 2028", started, self.LATER).tournaments
+        assert cup.start_time == started
+
+    def test_not_listed_nor_reported_once_it_has_started(self):
+        result = self._cup("Cup 2028", self.PAST, self.LATER)
+        assert result.tournaments == []
+        assert result.unrecognized == ()
+        assert not result.blind
+
+    def test_not_listed_once_it_has_champions(self):
+        started = datetime(2026, 11, 15, 1, 0, tzinfo=UTC)
+        result = self._cup("Cup 2028 Champions", started, self.LATER)
+        assert result.tournaments == []
+        assert result.unrecognized == ()
+
+    @pytest.mark.parametrize(
+        "title, nested",
+        [("Champions Cup 2028", ""), ("Cup 2028", _panel("2027 Champions"))],
+    )
+    def test_an_upcoming_event_is_not_dropped_for_saying_champions(self, title, nested):
+        cols = _phase_col("Group_Stage", SOON) + _phase_col("Playoffs", self.LATER)
+        result = parse_tournaments(_page(_panel(title, cols + nested)), today=TODAY)
+        assert [t.name for t in result.tournaments] == [title]
+
+    def test_the_phase_streams_belong_to_the_event(self):
+        stream = '<a href="/rocketleague/Special:Stream/twitch/Cup_TV">watch</a>'
+        html = _page(_panel("Cup 2028", _phase_col("Playoffs", SOON, stream)))
+        (cup,) = parse_tournaments(html, today=TODAY).tournaments
+        assert cup.twitch_channels == ("Cup_TV",)
+
+    def test_sections_of_different_pages_are_not_phases(self):
+        cols = "".join(
+            f'<div class="lp-col"><a href="/rocketleague/Cup/{region}#Bracket">{region}</a>'
+            f'<span class="timer-object" data-timestamp="{int(SOON.timestamp())}"></span></div>'
+            for region in ("Europe", "Oceania")
+        )
+        result = parse_tournaments(_page(_panel("Cup 2028", cols)), today=TODAY)
+        assert result.tournaments == []
+        assert result.unrecognized == ("Cup 2028",)
+
 
 class TestFutureLayouts:
     """Panels are read by structure, so renamed events keep working."""

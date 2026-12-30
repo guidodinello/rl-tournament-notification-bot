@@ -202,15 +202,19 @@ def _headline_event_type(heading_text: str) -> str:
     return "Championship"
 
 
-def _parse_days_away_event(
-    heading: Tag, body: Tag | None, heading_text: str, event_type: str, today: date
-) -> list[Tournament]:
+def _event_name(heading_text: str) -> str:
     name = heading_text.replace("–", "-").replace("—", "-").strip()
     name = " ".join(name.split())
     # Strip the "N Days Away" suffix: it decrements daily, and _tournament_id
     # (bot.py) is built from name+region+url, so leaving it in would change
     # the id every day and re-trigger the notification throughout the window.
-    name = _DAYS_AWAY_RE.sub("", name).strip(" -–—").strip()
+    return _DAYS_AWAY_RE.sub("", name).strip(" -–—").strip()
+
+
+def _parse_days_away_event(
+    heading: Tag, body: Tag | None, heading_text: str, event_type: str, today: date
+) -> list[Tournament]:
+    name = _event_name(heading_text)
 
     start_date = _parse_days_away(heading_text, today)
     if not start_date:
@@ -237,6 +241,56 @@ def _parse_days_away_event(
             event_type=event_type,
             mode="3v3",
             twitch_channels=twitch_channels,
+        )
+    ]
+
+
+def _phase_page(timer_cols: list[tuple[Tag, datetime]]) -> str | None:
+    """The page whose #sections all the timer columns link to, if there is one.
+
+    This is what tells a column per phase of one event (Group Stage, Playoffs)
+    from a column per region, where each region has a page of its own.
+    """
+    pages = set()
+    for col, _ in timer_cols:
+        url, _ = _extract_region_url(col)
+        page, _, section = url.partition("#")
+        if not section:
+            return None
+        pages.add(page)
+    return pages.pop() if len(pages) == 1 else None
+
+
+def _parse_phased_event(
+    heading: Tag,
+    body: Tag,
+    heading_text: str,
+    page: str,
+    timer_cols: list[tuple[Tag, datetime]],
+    today: date,
+) -> list[Tournament]:
+    """One tournament for a whole event that has a start timer per phase."""
+    # The earliest of all the phases, past ones included: once the first has
+    # started, a later one must not bring the event back as upcoming.
+    start = min(dt for _, dt in timer_cols)
+    if start.date() < today:
+        return []
+    # Before its start day it can't be over, so a "Champions" in its name or in a
+    # panel about a past edition must not hide it.
+    if start.date() == today and _is_finished(heading_text, body):
+        return []
+
+    return [
+        Tournament(
+            name=_event_name(heading_text),
+            start_date=start.date(),
+            end_date=None,
+            region=_extract_region_from_flag(heading),
+            liquipedia_url=page,
+            event_type="International Event",
+            mode="3v3",
+            start_time=start,
+            twitch_channels=_extract_twitch_channels(body),
         )
     ]
 
@@ -335,6 +389,11 @@ def _parse_panel(panel: Tag, today: date) -> tuple[list[Tournament], bool] | Non
     # Regional qualifiers: any RLCS panel with a start timer per region column.
     if in_rlcs and body and timer_cols:
         return _parse_regional_columns(panel, body, heading_text, year, today), True
+
+    # One event with a timer per phase (FIFAe World Cup). RLCS panels with
+    # timers never get here: the rule above takes them.
+    if top_level and body and (page := _phase_page(timer_cols)):
+        return _parse_phased_event(heading, body, heading_text, page, timer_cols, today), True
 
     upcoming_timers = any(dt.date() >= today for _, dt in timer_cols)
     if top_level and (has_countdown or upcoming_timers):
