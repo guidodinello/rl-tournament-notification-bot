@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from rltournamentbot import bot
 from rltournamentbot.liquipedia import ParseResult, parse_tournaments
+from rltournamentbot.models import Tournament
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -30,6 +31,55 @@ def _bot_data():
 
 def _track(data, result):
     asyncio.run(bot._track_parser_health(data, result))
+
+
+def _schedule(monkeypatch, *tournaments: Tournament) -> str:
+    """The text /schedule answers with for these tournaments."""
+    edited: list[str] = []
+
+    async def fetch(bot_data):
+        return list(tournaments)
+
+    async def edit_text(text, **kwargs):
+        edited.append(text)
+
+    async def reply_text(text, **kwargs):
+        return SimpleNamespace(edit_text=edit_text)
+
+    monkeypatch.setattr(bot, "_fetch_tournaments", fetch)
+    update = SimpleNamespace(
+        effective_user=SimpleNamespace(id=1),
+        effective_chat=None,
+        message=SimpleNamespace(reply_text=reply_text),
+    )
+    config = SimpleNamespace(allowed_user_ids=[1])
+    context = SimpleNamespace(bot_data={"config": config})
+    asyncio.run(bot.cmd_schedule(update, context))
+    return edited[-1]
+
+
+def _event(name: str, event_type: str, region: str, mode: str = "3v3") -> Tournament:
+    return Tournament(name, date(2099, 1, 11), None, region, "/x", event_type, mode)
+
+
+def test_schedule_names_each_international_event(monkeypatch):
+    text = _schedule(
+        monkeypatch,
+        _event("FIFAe 2026 World Cup", "International Event", "International"),
+        _event("Some_Cup", "International Event", "France", mode="2v2"),
+        _event("RLCS 2027: Major", "Major", "England"),
+    )
+    lines = [line for line in text.splitlines() if line.startswith("  •")]
+    assert lines[0].startswith("  • England — ")
+    assert lines[1].startswith("  • 3v3 — FIFAe 2026 World Cup — International — ")
+    assert lines[2].startswith("  • 2v2 — Some\\_Cup — France — ")
+
+
+def test_schedule_names_an_international_event_without_a_mode_column(monkeypatch):
+    text = _schedule(
+        monkeypatch, _event("FIFAe 2026 World Cup", "International Event", "International")
+    )
+    assert "  • FIFAe 2026 World Cup — International — " in text
 
 
 def test_healthy_parser_stays_quiet():

@@ -393,7 +393,10 @@ async def cmd_schedule(update: Update, context: CustomContext) -> None:
             days = _days_until(t)
             local_date, time_str = _local_date_and_time(t)
             date_str = _format_date(local_date)
-            region_safe = escape_markdown(t.region, version=1)
+            where = escape_markdown(t.region, version=1)
+            # These have no common series: the region alone doesn't say which is which.
+            if event_type == "International Event":
+                where = f"{escape_markdown(t.name, version=1)} \u2014 {where}"
             if _is_live(t):
                 day_str = "\U0001f534 EN VIVO"
             else:
@@ -402,9 +405,9 @@ async def cmd_schedule(update: Update, context: CustomContext) -> None:
             when = f"{date_str} {time_str}h" if time_str else date_str
 
             if show_mode:
-                entry = f"  \u2022 {t.mode} \u2014 {region_safe} \u2014 {day_str} ({when})"
+                entry = f"  \u2022 {t.mode} \u2014 {where} \u2014 {day_str} ({when})"
             else:
-                entry = f"  \u2022 {region_safe} \u2014 {day_str} ({when})"
+                entry = f"  \u2022 {where} \u2014 {day_str} ({when})"
 
             if t.drops_campaign:
                 entry += f" \U0001f381 {escape_markdown(t.drops_campaign, version=1)}"
