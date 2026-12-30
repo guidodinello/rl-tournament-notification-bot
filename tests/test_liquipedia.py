@@ -204,6 +204,11 @@ class TestPhasedEvents:
         assert [t.name for t in start_day.tournaments] == [title]
         assert parse_tournaments(html, today=date(2026, 11, 16)).tournaments == []
 
+    def test_reported_when_its_countdown_contradicts_a_past_timer(self):
+        result = self._cup("Cup 2028 - 5 Days Away", self.PAST, self.LATER)
+        assert result.tournaments == []
+        assert result.unrecognized == ("Cup 2028",)
+
     def test_the_phase_streams_belong_to_the_event(self):
         stream = '<a href="/rocketleague/Special:Stream/twitch/Cup_TV">watch</a>'
         html = _page(_panel("Cup 2028", _phase_col("Playoffs", SOON, stream)))

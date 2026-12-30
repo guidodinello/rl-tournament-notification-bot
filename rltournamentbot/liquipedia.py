@@ -391,7 +391,12 @@ def _parse_panel(panel: Tag, today: date) -> tuple[list[Tournament], bool] | Non
     # One event with a timer per phase (FIFAe World Cup). RLCS panels with
     # timers never get here: the rule above takes them.
     if top_level and body and (page := _phase_page(timer_cols)):
-        return _parse_phased_event(heading, body, heading_text, page, timer_cols, today), True
+        event = _parse_phased_event(heading, body, heading_text, page, timer_cols, today)
+        # A countdown says the event is still ahead. If its first timer is already
+        # past, we can't tell which of the two is right: report it as unread.
+        if has_countdown and not event:
+            return None
+        return event, True
 
     upcoming_timers = any(dt.date() >= today for _, dt in timer_cols)
     if top_level and (has_countdown or upcoming_timers):
