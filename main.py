@@ -96,7 +96,7 @@ async def _run_polling(app) -> None:
                     # Re-raises the polling task's error if it died; it's already been
                     # chained onto PollingStoppedError, so don't let it mask that.
                     await app.updater.stop()
-                except Exception:
+                except Exception:  # noqa: BLE001 - logged; app.stop() below must still run
                     get_logger(__name__).exception("Error while stopping Telegram updater")
             if app.running:
                 await app.stop()
