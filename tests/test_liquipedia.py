@@ -1,6 +1,8 @@
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import pytest
+
 from rltournamentbot.liquipedia import parse_tournaments
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -125,6 +127,15 @@ class TestWorlds2026:
         assert not [t for t in self.result.tournaments if t.mode == "2v2"]
 
 
+class TestPage2026_12_30:
+    """The page on which a finished Kick-Off and the FIFAe World Cup were misread."""
+
+    result = _parse("rlcs_events_2026-12-30.html", date(2026, 12, 30))
+
+    def test_the_finished_kick_off_is_not_listed(self):
+        assert not [t for t in self.result.tournaments if "Kick-Off" in t.name]
+
+
 class TestFutureLayouts:
     """Panels are read by structure, so renamed events keep working."""
 
@@ -156,6 +167,29 @@ class TestFutureLayouts:
         html = _page(_panel("RLCS 2027: World Championship", _panel("2v2 Champions")))
         (event,) = parse_tournaments(html, today=TODAY).tournaments
         assert event.start_date == TODAY
+
+    @pytest.mark.parametrize("result_title", ["Champions", "1v1 Champion", "2v2 Champions"])
+    def test_event_whose_own_title_announces_champions_is_dropped(self, result_title):
+        html = _page(_panel(f"RLCS 2027: Kick-Off {result_title}"))
+        assert parse_tournaments(html, today=TODAY).tournaments == []
+
+    def test_a_championship_title_does_not_finish_the_event(self):
+        html = _page(_panel("RLCS 2027: World Championship"))
+        (event,) = parse_tournaments(html, today=TODAY).tournaments
+        assert event.start_date == TODAY
+
+    def test_a_countdown_wins_over_a_champions_title(self):
+        html = _page(_panel("RLCS 2028: Champions - 10 Days Away"))
+        (event,) = parse_tournaments(html, today=TODAY).tournaments
+        assert event.start_date == date(2026, 11, 25)
+
+    def test_a_finished_title_needs_no_body(self):
+        html = _page(
+            '<div class="panel-box">'
+            '<div class="panel-box-heading">RLCS 2027: Kick-Off Champions</div>'
+            "</div>"
+        )
+        assert parse_tournaments(html, today=TODAY).tournaments == []
 
 
 class TestBlindSpots:

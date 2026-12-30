@@ -180,9 +180,14 @@ def _own_timer_cols(scope: Tag, panel: Tag) -> list[tuple[Tag, datetime]]:
     return cols
 
 
-def _is_finished(body: Tag) -> bool:
-    # A nested "... Champions" result panel marks the event as over. 1v1/2v2
-    # finals can wrap up while the main event is still live, so those don't count.
+def _is_finished(heading_text: str, body: Tag | None) -> bool:
+    # "Champions" in the event's own title, or in a result panel nested in it,
+    # marks the event as over. A nested 1v1/2v2 final can wrap up while the main
+    # event is still live, so those don't count; the event's own title always does.
+    if _CHAMPION_RE.search(heading_text):
+        return True
+    if body is None:
+        return False
     for h in body.select(".panel-box-heading"):
         text = h.get_text(" ", strip=True)
         if _CHAMPION_RE.search(text) and not _SIDE_MODE_RE.search(text):
@@ -210,10 +215,10 @@ def _parse_days_away_event(
     start_date = _parse_days_away(heading_text, today)
     if not start_date:
         # No countdown means the event is running or already over. Liquipedia
-        # keeps a finished event's panel (with a "Champions" result) until the
+        # keeps a finished event's panel (titled or holding "Champions") until the
         # next season is listed; without this check it would show up in /next
         # as starting today for weeks.
-        if body and _is_finished(body):
+        if _is_finished(heading_text, body):
             return []
         start_date = today
 
