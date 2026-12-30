@@ -187,20 +187,22 @@ class TestPhasedEvents:
         assert result.unrecognized == ()
         assert not result.blind
 
-    def test_not_listed_once_it_has_champions(self):
-        started = datetime(2026, 11, 15, 1, 0, tzinfo=UTC)
-        result = self._cup("Cup 2028 Champions", started, self.LATER)
-        assert result.tournaments == []
-        assert result.unrecognized == ()
-
     @pytest.mark.parametrize(
         "title, nested",
-        [("Champions Cup 2028", ""), ("Cup 2028", _panel("2027 Champions"))],
+        [
+            ("Champions Cup 2028", ""),
+            ("Cup 2028 Champions", ""),
+            ("Cup 2028", _panel("2027 Champions")),
+        ],
     )
-    def test_an_upcoming_event_is_not_dropped_for_saying_champions(self, title, nested):
-        cols = _phase_col("Group_Stage", SOON) + _phase_col("Playoffs", self.LATER)
-        result = parse_tournaments(_page(_panel(title, cols + nested)), today=TODAY)
-        assert [t.name for t in result.tournaments] == [title]
+    def test_champions_does_not_hide_it_through_its_start_day(self, title, nested):
+        tonight = datetime(2026, 11, 15, 23, 0, tzinfo=UTC)
+        cols = _phase_col("Group_Stage", tonight) + _phase_col("Playoffs", self.LATER)
+        html = _page(_panel(title, cols + nested))
+
+        start_day = parse_tournaments(html, today=TODAY)
+        assert [t.name for t in start_day.tournaments] == [title]
+        assert parse_tournaments(html, today=date(2026, 11, 16)).tournaments == []
 
     def test_the_phase_streams_belong_to_the_event(self):
         stream = '<a href="/rocketleague/Special:Stream/twitch/Cup_TV">watch</a>'

@@ -273,11 +273,9 @@ def _parse_phased_event(
     # The earliest of all the phases, past ones included: once the first has
     # started, a later one must not bring the event back as upcoming.
     start = min(dt for _, dt in timer_cols)
+    # No "Champions" check here: the date alone ends it, so that a name or a panel
+    # about a past edition can't hide an event that is still to be played.
     if start.date() < today:
-        return []
-    # Before its start day it can't be over, so a "Champions" in its name or in a
-    # panel about a past edition must not hide it.
-    if start.date() == today and _is_finished(heading_text, body):
         return []
 
     return [
