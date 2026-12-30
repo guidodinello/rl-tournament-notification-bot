@@ -1,6 +1,8 @@
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import pytest
+
 from rltournamentbot.liquipedia import parse_tournaments
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -125,6 +127,105 @@ class TestWorlds2026:
         assert not [t for t in self.result.tournaments if t.mode == "2v2"]
 
 
+class TestPage2026_12_30:
+    """The page on which a finished Kick-Off and the FIFAe World Cup were misread."""
+
+    result = _parse("rlcs_events_2026-12-30.html", date(2026, 12, 30))
+
+    def test_the_finished_kick_off_is_not_listed(self):
+        assert not [t for t in self.result.tournaments if "Kick-Off" in t.name]
+
+    def test_the_world_cup_is_the_only_tournament(self):
+        (cup,) = self.result.tournaments
+        assert cup.name == "FIFAe 2026 World Cup"
+        assert cup.start_time == datetime(2027, 1, 11, 4, 0, tzinfo=UTC)
+        assert cup.start_date == date(2027, 1, 11)
+        assert cup.liquipedia_url == "/rocketleague/FIFAe_World_Cup/2026"
+        assert cup.event_type == "International Event"
+        assert cup.region == "International"
+        assert cup.mode == "3v3"
+
+    def test_nothing_is_left_unread(self):
+        assert self.result.unrecognized == ()
+        assert not self.result.blind
+
+
+def _phase_col(phase: str, when: datetime | None, extra: str = "") -> str:
+    timer = (
+        f'<span class="timer-object" data-timestamp="{int(when.timestamp())}"></span>'
+        if when
+        else ""
+    )
+    href = f"/rocketleague/Cup/2028#{phase}"
+    return f'<div class="lp-col"><a href="{href}">{phase}</a>{extra}{timer}</div>'
+
+
+class TestPhasedEvents:
+    """A box with one timer per phase of the same event, not per region."""
+
+    LATER = datetime(2026, 11, 27, 18, 0, tzinfo=UTC)
+    PAST = datetime(2026, 11, 10, 18, 0, tzinfo=UTC)
+
+    def _cup(self, title: str, first: datetime | None, second: datetime | None):
+        cols = _phase_col("Playoffs", second) + _phase_col("Group_Stage", first)
+        return parse_tournaments(_page(_panel(title, cols)), today=TODAY)
+
+    def test_one_tournament_at_the_earliest_phase(self):
+        result = self._cup("Cup 2028", SOON, self.LATER)
+        (cup,) = result.tournaments
+        assert cup.start_time == SOON
+        assert cup.liquipedia_url == "/rocketleague/Cup/2028"
+
+    def test_listed_on_its_start_day(self):
+        started = datetime(2026, 11, 15, 1, 0, tzinfo=UTC)
+        (cup,) = self._cup("Cup 2028", started, self.LATER).tournaments
+        assert cup.start_time == started
+
+    def test_not_listed_nor_reported_once_it_has_started(self):
+        result = self._cup("Cup 2028", self.PAST, self.LATER)
+        assert result.tournaments == []
+        assert result.unrecognized == ()
+        assert not result.blind
+
+    @pytest.mark.parametrize(
+        "title, nested",
+        [
+            ("Champions Cup 2028", ""),
+            ("Cup 2028 Champions", ""),
+            ("Cup 2028", _panel("2027 Champions")),
+        ],
+    )
+    def test_champions_does_not_hide_it_through_its_start_day(self, title, nested):
+        tonight = datetime(2026, 11, 15, 23, 0, tzinfo=UTC)
+        cols = _phase_col("Group_Stage", tonight) + _phase_col("Playoffs", self.LATER)
+        html = _page(_panel(title, cols + nested))
+
+        start_day = parse_tournaments(html, today=TODAY)
+        assert [t.name for t in start_day.tournaments] == [title]
+        assert parse_tournaments(html, today=date(2026, 11, 16)).tournaments == []
+
+    def test_reported_when_its_countdown_contradicts_a_past_timer(self):
+        result = self._cup("Cup 2028 - 5 Days Away", self.PAST, self.LATER)
+        assert result.tournaments == []
+        assert result.unrecognized == ("Cup 2028",)
+
+    def test_the_phase_streams_belong_to_the_event(self):
+        stream = '<a href="/rocketleague/Special:Stream/twitch/Cup_TV">watch</a>'
+        html = _page(_panel("Cup 2028", _phase_col("Playoffs", SOON, stream)))
+        (cup,) = parse_tournaments(html, today=TODAY).tournaments
+        assert cup.twitch_channels == ("Cup_TV",)
+
+    def test_sections_of_different_pages_are_not_phases(self):
+        cols = "".join(
+            f'<div class="lp-col"><a href="/rocketleague/Cup/{region}#Bracket">{region}</a>'
+            f'<span class="timer-object" data-timestamp="{int(SOON.timestamp())}"></span></div>'
+            for region in ("Europe", "Oceania")
+        )
+        result = parse_tournaments(_page(_panel("Cup 2028", cols)), today=TODAY)
+        assert result.tournaments == []
+        assert result.unrecognized == ("Cup 2028",)
+
+
 class TestFutureLayouts:
     """Panels are read by structure, so renamed events keep working."""
 
@@ -156,6 +257,29 @@ class TestFutureLayouts:
         html = _page(_panel("RLCS 2027: World Championship", _panel("2v2 Champions")))
         (event,) = parse_tournaments(html, today=TODAY).tournaments
         assert event.start_date == TODAY
+
+    @pytest.mark.parametrize("result_title", ["Champions", "1v1 Champion", "2v2 Champions"])
+    def test_event_whose_own_title_announces_champions_is_dropped(self, result_title):
+        html = _page(_panel(f"RLCS 2027: Kick-Off {result_title}"))
+        assert parse_tournaments(html, today=TODAY).tournaments == []
+
+    def test_a_championship_title_does_not_finish_the_event(self):
+        html = _page(_panel("RLCS 2027: World Championship"))
+        (event,) = parse_tournaments(html, today=TODAY).tournaments
+        assert event.start_date == TODAY
+
+    def test_a_countdown_wins_over_a_champions_title(self):
+        html = _page(_panel("RLCS 2028: Champions - 10 Days Away"))
+        (event,) = parse_tournaments(html, today=TODAY).tournaments
+        assert event.start_date == date(2026, 11, 25)
+
+    def test_a_finished_title_needs_no_body(self):
+        html = _page(
+            '<div class="panel-box">'
+            '<div class="panel-box-heading">RLCS 2027: Kick-Off Champions</div>'
+            "</div>"
+        )
+        assert parse_tournaments(html, today=TODAY).tournaments == []
 
 
 class TestBlindSpots:
