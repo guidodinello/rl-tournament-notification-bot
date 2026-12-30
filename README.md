@@ -77,7 +77,6 @@ The bot can only push to chats it knows about. Any authorized interaction (e.g. 
 ```
 rltournamentbot/
 ├── config.py       # Config dataclass + env loading
-├── logger.py       # Logging setup (stdout + rotating file)
 ├── models.py       # Tournament dataclass
 ├── liquipedia.py   # MediaWiki API client + BS4 HTML parser
 ├── twitch_drops.py # Unauthenticated Twitch GraphQL client for the Drops indicator

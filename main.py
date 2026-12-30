@@ -1,12 +1,14 @@
 import asyncio
 import contextlib
+import logging
 import signal
+import sys
 
+from logger import TELEGRAM_BOT_TOKEN, get_logger, init_logging
 from telegram.ext import ApplicationBuilder, ContextTypes
 
 from rltournamentbot.bot import BotData, _poll_task, build_application
 from rltournamentbot.config import Config, load_config
-from rltournamentbot.logger import get_logger, init_logging
 
 
 async def main_async(config: Config) -> None:
@@ -100,9 +102,26 @@ async def _run_polling(app) -> None:
                 await app.stop()
 
 
+def _log_uncaught(exc_type, exc, traceback) -> None:
+    get_logger(__name__).critical("Uncaught exception", exc_info=(exc_type, exc, traceback))
+
+
 def main() -> None:
     config = load_config()
-    init_logging(file=config.logger.file, level=config.logger.level)
+    init_logging(
+        log_file=config.logger.file,
+        level=config.logger.level,
+        console_time=True,
+        # httpx logs request URLs, which hold the token.
+        redact=[TELEGRAM_BOT_TOKEN],
+    )
+    # The bot polls with getUpdates, so drop those request lines.
+    logging.getLogger("httpx").addFilter(
+        lambda r: r.levelno != logging.INFO or "getUpdates" not in r.getMessage()
+    )
+    # Python prints an uncaught exception itself, unredacted, and PTB puts the token in
+    # the message of the InvalidToken it raises for a rejected one.
+    sys.excepthook = _log_uncaught
     asyncio.run(main_async(config))
 
 
