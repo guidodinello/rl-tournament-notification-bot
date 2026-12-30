@@ -52,6 +52,30 @@ def test_unrecognized_panel_alerts_once_then_reports_recovery():
     assert fake.sent[1].startswith("✅")
 
 
+def test_one_unread_box_is_named_without_claiming_a_format_change():
+    data, fake = _bot_data()
+    _track(data, ParseResult([], unrecognized=("FIFAe 2026 World Cup",)))
+    assert fake.sent == [
+        "⚠️ Hay un evento en Liquipedia que el bot no sabe leer: «FIFAe 2026 World Cup». "
+        "Puede que falten avisos de ese torneo hasta que se actualice el bot."
+    ]
+
+
+def test_several_unread_boxes_are_all_named():
+    data, fake = _bot_data()
+    _track(data, ParseResult([], unrecognized=("B Cup", "A Cup")))
+    assert fake.sent == [
+        "⚠️ Hay eventos en Liquipedia que el bot no sabe leer: «A Cup», «B Cup». "
+        "Puede que falten avisos de esos torneos hasta que se actualice el bot."
+    ]
+
+
+def test_a_page_with_nothing_readable_is_a_format_change():
+    data, fake = _bot_data()
+    _track(data, ParseResult([], blind=True))
+    assert "Liquipedia cambió de formato" in fake.sent[0]
+
+
 def test_a_different_problem_alerts_again():
     data, fake = _bot_data()
     _track(data, ParseResult([], unrecognized=("A",)))

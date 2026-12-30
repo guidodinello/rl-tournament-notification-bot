@@ -483,9 +483,12 @@ async def _track_parser_health(bot_data: BotData, result: ParseResult) -> None:
         )
     else:
         panels = ", ".join(f"\u00ab{h}\u00bb" for h in problem)
+        one = len(problem) == 1
+        events = "un evento" if one else "eventos"
+        of_those = "ese torneo" if one else "esos torneos"
         text = (
-            f"\u26a0\ufe0f Liquipedia cambi\u00f3 de formato: no pude leer {panels}. "
-            "Puede que falten avisos de esos torneos hasta que se actualice el bot."
+            f"\u26a0\ufe0f Hay {events} en Liquipedia que el bot no sabe leer: {panels}. "
+            f"Puede que falten avisos de {of_those} hasta que se actualice el bot."
         )
 
     if await _broadcast(bot_data, text):
