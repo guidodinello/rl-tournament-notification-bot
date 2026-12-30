@@ -308,6 +308,11 @@ wheels = [
 ]
 
 [[package]]
+name = "logger"
+version = "0.1.0"
+source = { git = "https://github.com/guidodinello/logger?branch=main#73b6bd80e21e5e01eea61400951c4ee6ca8d4f7d" }
+
+[[package]]
 name = "lxml"
 version = "6.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -680,6 +685,7 @@ source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
     { name = "beautifulsoup4" },
+    { name = "logger" },
     { name = "lxml", extra = ["html-clean"] },
     { name = "python-dotenv" },
     { name = "python-telegram-bot" },
@@ -696,6 +702,7 @@ dev = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.3" },
     { name = "beautifulsoup4", specifier = ">=4.12" },
+    { name = "logger", git = "https://github.com/guidodinello/logger?branch=main" },
     { name = "lxml" },
     { name = "lxml", extras = ["html-clean"] },
     { name = "python-dotenv", specifier = ">=1.0" },

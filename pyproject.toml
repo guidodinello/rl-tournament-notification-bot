@@ -11,7 +11,11 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "lxml",
     "lxml[html_clean]",
+    "logger",
 ]
+
+[tool.uv.sources]
+logger = { git = "https://github.com/guidodinello/logger", branch = "main" }
 
 [dependency-groups]
 dev = [

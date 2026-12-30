@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import aiohttp
+from logger import get_logger
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
     Application,
@@ -17,7 +18,6 @@ from telegram.helpers import escape_markdown
 
 from .config import Config
 from .liquipedia import ParseResult, fetch_upcoming_tournaments
-from .logger import get_logger
 from .models import Tournament
 from .twitch_drops import enrich_with_drops
 

@@ -6,10 +6,12 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 RUN apk add --no-cache gcc musl-dev libffi-dev
 
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock ./
+# uv needs git to fetch the logger package; nothing needs it afterwards.
+RUN apk add --no-cache --virtual .fetch-deps git \
+    && uv sync --frozen --no-dev --no-install-project \
+    && apk del .fetch-deps
 COPY rltournamentbot/ rltournamentbot/
 COPY main.py .
 
-RUN uv sync --frozen --no-dev
-
-CMD ["uv", "run", "--no-dev", "python", "main.py"]
+CMD ["uv", "run", "--no-sync", "python", "main.py"]

@@ -1,8 +1,8 @@
 import dataclasses
 
 import aiohttp
+from logger import get_logger
 
-from .logger import get_logger
 from .models import Tournament
 
 logger = get_logger(__name__)
